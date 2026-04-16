@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>화학 결합 시뮬레이터</title>
+  <style>
+    :root{
+      --bg1:#06111f;
+      --bg2:#0c1b2f;
+      --panel:rgba(8,16,30,.78);
+      --line:rgba(143,209,255,.25);
+      --text:#eef7ff;
+      --muted:#a9bfd6;
+      --accent:#7de2ff;
+      --shadow:0 16px 36px rgba(0,0,0,.35);
+    }
+    *{
+      box-sizing:border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html,body{
+      margin:0;
+      width:100%;
+      height:100%;
+      min-height:100dvh;
+      overflow:hidden;
+      overscroll-behavior:none;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      color:var(--text);
+    }
+    body{
+      background:
+        radial-gradient(circle at 20% 20%, rgba(40,86,140,.22), transparent 28%),
+        radial-gradient(circle at 80% 10%, rgba(46,120,193,.16), transparent 24%),
+        linear-gradient(180deg, var(--bg2), var(--bg1));
+    }
+    #app{
+      position:relative;
+      width:100%;
+      height:100dvh;
+      min-height:100dvh;
+    }
+    #scene{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      display:block;
+      touch-action:none;
+    }
+    #hud{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+    }
+    #title{
+      position:absolute;
+      left:16px;
+      top:16px;
+      max-width:min(540px,46vw);
+      padding:14px 16px;
+      border:1px solid var(--line);
+      border-radius:18px;
+      background:var(--panel);
+      box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    #title h1{
+      margin:0 0 6px;
+      font-size:22px;
+    }
+    #title p{
+      margin:0;
+      color:var(--muted);
+      font-size:14px;
+      line-height:1.5;
+    }
+
+    #status{
+      position:absolute;
+      left:16px;
+      bottom:16px;
+      max-width:min(520px,48vw);
+      padding:14px 16px;
+      border:1px solid var(--line);
+      border-radius:18px;
+      background:var(--panel);
+      box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    #selectedInfo{
+      font-size:15px;
+      font-weight:700;
+      margin-bottom:6px;
+    }
+    #message{
+      font-size:14px;
+      line-height:1.55;
+    }
+    #evidence{
+      margin-top:8px;
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.5;
+    }
+
+    #periodic{
+      position:absolute;
+      top:16px;
+      right:16px;
+      width:min(700px,50vw);
+      padding:12px;
+      border:1px solid var(--line);
+      border-radius:20px;
+      background:var(--panel);
+      box-shadow:var(--shadow);
+      pointer-events:auto;
+      backdrop-filter: blur(10px);
+      touch-action: pan-x pan-y;
+    }
+    #controls{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-bottom:10px;
+    }
+    .ctrl-btn,.slot{
+      pointer-events:auto;
+      border:1px solid rgba(143,209,255,.25);
+      background:rgba(20,35,58,.9);
+      color:var(--text);
+      border-radius:12px;
+      padding:8px 12px;
+      font-size:13px;
+      cursor:pointer;
+      transition:.16s transform,.16s border-color,.16s background;
+    }
+    .ctrl-btn:hover,.slot:hover{
+      transform:translateY(-1px);
+      border-color:rgba(143,209,255,.55);
+    }
+    .slot.active{
+      outline:2px solid rgba(125,226,255,.75);
+      background:rgba(19,55,86,.95);
+    }
+
+    #periodicGrid{
+      display:grid;
+      grid-template-columns:repeat(8,minmax(0,1fr));
+      gap:6px;
+    }
+    .el{
+      min-height:42px;
+      border:none;
+      border-radius:12px;
+      padding:4px 3px;
+      cursor:pointer;
+      color:#fff;
+      position:relative;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      flex-direction:column;
+      line-height:1;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+      transition:.14s transform,.14s filter,.14s box-shadow;
+    }
+    .el:hover{
+      transform:translateY(-2px);
+      filter:brightness(1.08);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 8px 18px rgba(0,0,0,.22);
+    }
+    .el .z{
+      position:absolute;
+      left:6px;
+      top:5px;
+      font-size:10px;
+      opacity:.85;
+    }
+    .el strong{
+      font-size:15px;
+      margin-top:4px;
+    }
+    .el[data-kind="metal"]{background:linear-gradient(180deg,#3e8af7,#2559bf);}
+    .el[data-kind="nonmetal"]{background:linear-gradient(180deg,#30c48d,#17805d);}
+    .el[data-kind="metalloid"]{background:linear-gradient(180deg,#e6a13c,#b66c14);}
+    .el[data-kind="noble"]{background:linear-gradient(180deg,#8e7dff,#6150d8);}
+
+    #legend{
+      margin-top:10px;
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.5;
+    }
+
+    @media (max-width: 900px) and (orientation: portrait){
+      #title{
+        left:8px;
+        right:8px;
+        top:calc(env(safe-area-inset-top) + 8px);
+        max-width:none;
+        padding:10px 12px;
+        border-radius:14px;
+      }
+      #title h1{
+        font-size:18px;
+      }
+      #title p{
+        font-size:12px;
+        line-height:1.45;
+      }
+
+      #status{
+        left:8px;
+        right:8px;
+        max-width:none;
+        padding:10px 12px;
+        border-radius:14px;
+        bottom:auto;
+        top:96px;
+      }
+      #selectedInfo{
+        font-size:13px;
+        margin-bottom:4px;
+      }
+      #message{
+        font-size:12px;
+        line-height:1.45;
+      }
+      #evidence{
+        display:none;
+      }
+
+      #periodic{
+        left:8px;
+        right:8px;
+        width:auto;
+        top:auto;
+        bottom:calc(env(safe-area-inset-bottom) + 8px);
+        max-height:32vh;
+        padding:10px;
+        border-radius:16px;
+        overflow:auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      #controls{
+        gap:6px;
+        margin-bottom:8px;
+        position:sticky;
+        top:0;
+        z-index:2;
+        padding-bottom:8px;
+        background:linear-gradient(180deg, rgba(8,16,30,.96), rgba(8,16,30,.72));
+      }
+
+      .ctrl-btn,.slot{
+        font-size:12px;
+        padding:8px 10px;
+        border-radius:10px;
+        flex:1 1 calc(50% - 6px);
+        text-align:center;
+      }
+
+      #periodicGrid{
+        grid-template-columns:repeat(8,minmax(0,1fr));
+        width:100%;
+        gap:4px;
+        padding-bottom:4px;
+      }
+
+      .el{
+        min-height:36px;
+        border-radius:10px;
+      }
+      .el .z{
+        left:4px;
+        top:4px;
+        font-size:9px;
+      }
+      .el strong{
+        font-size:12px;
+        margin-top:3px;
+      }
+
+      #legend{
+        display:none;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <div id="hud">
+    <div id="title">
+      <h1>화학 결합 시뮬레이터</h1>
+      <p>두 원소를 선택한 뒤, 원자를 드래그해서 가까이 가져가 보세요.</p>
+    </div>
+
+    <div id="status">
+      <div id="selectedInfo">선택된 원소: 없음</div>
+      <div id="message">A 슬롯과 B 슬롯을 고른 뒤 원소 기호를 눌러 원자를 꺼내세요.</div>
+      <div id="evidence">근거: 1~20번 원소의 보어식 전자껍질 배치와 대표적인 최외각 전자 수를 이용한 교육용 단순화 모델입니다.</div>
+    </div>
+
+    <div id="periodic">
+      <div id="controls">
+        <button class="slot active" id="slotA" type="button">A 슬롯: -</button>
+        <button class="slot" id="slotB" type="button">B 슬롯: -</button>
+        <button class="ctrl-btn" id="swapBtn" type="button">원자 위치 바꾸기</button>
+        <button class="ctrl-btn" id="resetBtn" type="button">초기화</button>
+      </div>
+
+      <div id="periodicGrid"></div>
+
+      <div id="legend">
+        사실: 원자 모형은 보어 모형을 사용하며, 원자핵에는 핵전하량(+Z)을 표시합니다.<br />
+        설계 판단: 이온결합은 대표 전하 규칙으로 자동 생성하고, 공유결합은 단일 결합만으로 설명하기 쉬운 대표 화합물만 1차로 수록했습니다.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TAU = Math.PI * 2;
+  const SUB = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉'};
+
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+
+  const ui = {
+    grid: document.getElementById('periodicGrid'),
+    slotA: document.getElementById('slotA'),
+    slotB: document.getElementById('slotB'),
+    resetBtn: document.getElementById('resetBtn'),
+    swapBtn: document.getElementById('swapBtn'),
+    selectedInfo: document.getElementById('selectedInfo'),
+    message: document.getElementById('message'),
+  };
+
+  const ELEMENTS = [
+    {symbol:'H',  name:'수소',     z:1,  shells:[1],       row:1, col:1, kind:'nonmetal'},
+    {symbol:'He', name:'헬륨',     z:2,  shells:[2],       row:1, col:8, kind:'noble'},
+    {symbol:'Li', name:'리튬',     z:3,  shells:[2,1],     row:2, col:1, kind:'metal'},
+    {symbol:'Be', name:'베릴륨',   z:4,  shells:[2,2],     row:2, col:2, kind:'metal'},
+    {symbol:'B',  name:'붕소',     z:5,  shells:[2,3],     row:2, col:3, kind:'metalloid'},
+    {symbol:'C',  name:'탄소',     z:6,  shells:[2,4],     row:2, col:4, kind:'nonmetal'},
+    {symbol:'N',  name:'질소',     z:7,  shells:[2,5],     row:2, col:5, kind:'nonmetal'},
+    {symbol:'O',  name:'산소',     z:8,  shells:[2,6],     row:2, col:6, kind:'nonmetal'},
+    {symbol:'F',  name:'플루오린', z:9,  shells:[2,7],     row:2, col:7, kind:'nonmetal'},
+    {symbol:'Ne', name:'네온',     z:10, shells:[2,8],     row:2, col:8, kind:'noble'},
+    {symbol:'Na', name:'나트륨',   z:11, shells:[2,8,1],   row:3, col:1, kind:'metal'},
+    {symbol:'Mg', name:'마그네슘', z:12, shells:[2,8,2],   row:3, col:2, kind:'metal'},
+    {symbol:'Al', name:'알루미늄', z:13, shells:[2,8,3],   row:3, col:3, kind:'metal'},
+    {symbol:'Si', name:'규소',     z:14, shells:[2,8,4],   row:3, col:4, kind:'metalloid'},
+    {symbol:'P',  name:'인',       z:15, shells:[2,8,5],   row:3, col:5, kind:'nonmetal'},
+    {symbol:'S',  name:'황',       z:16, shells:[2,8,6],   row:3, col:6, kind:'nonmetal'},
+    {symbol:'Cl', name:'염소',     z:17, shells:[2,8,7],   row:3, col:7, kind:'nonmetal'},
+    {symbol:'Ar', name:'아르곤',   z:18, shells:[2,8,8],   row:3, col:8, kind:'noble'},
+    {symbol:'K',  name:'칼륨',     z:19, shells:[2,8,8,1], row:4, col:1, kind:'metal'},
+    {symbol:'Ca', name:'칼슘',     z:20, shells:[2,8,8,2], row:4, col:2, kind:'metal'},
+  ];
+
+  const E = Object.fromEntries(ELEMENTS.map(el => [el.symbol, el]));
+
+  const IONIC_CATIONS = {Li:1, Be:2, Na:1, Mg:2, Al:3, K:1, Ca:2};
+  const IONIC_ANIONS  = {H:1, N:3, O:2, F:1, P:3, S:2, Cl:1};
+  const IONIC_EXCLUSIONS = new Set([
+    'Be-H',
+    'Be-F',
+    'Be-Cl',
+    'Al-H',
+    'Al-Cl',
+  ]);
+
+  const COVALENT_RULES = {
+    'H-H':   {formula:'H₂',   kind:'diatomic', atoms:[{symbol:'H', count:2}]},
+    'F-F':   {formula:'F₂',   kind:'diatomic', atoms:[{symbol:'F', count:2}]},
+    'Cl-Cl': {formula:'Cl₂',  kind:'diatomic', atoms:[{symbol:'Cl', count:2}]},
+    'F-H':   {formula:'HF',   kind:'diatomic', atoms:[{symbol:'H', count:1}, {symbol:'F', count:1}]},
+    'Cl-H':  {formula:'HCl',  kind:'diatomic', atoms:[{symbol:'H', count:1}, {symbol:'Cl', count:1}]},
+    'H-O':   {formula:'H₂O',  kind:'center', center:'O',  terminal:'H',  count:2, geometry:'bent'},
+    'H-S':   {formula:'H₂S',  kind:'center', center:'S',  terminal:'H',  count:2, geometry:'bent'},
+    'H-N':   {formula:'NH₃',  kind:'center', center:'N',  terminal:'H',  count:3, geometry:'trigonal'},
+    'H-P':   {formula:'PH₃',  kind:'center', center:'P',  terminal:'H',  count:3, geometry:'trigonal'},
+    'C-H':   {formula:'CH₄',  kind:'center', center:'C',  terminal:'H',  count:4, geometry:'tetra'},
+    'H-Si':  {formula:'SiH₄', kind:'center', center:'Si', terminal:'H',  count:4, geometry:'tetra'},
+    'Be-H':  {formula:'BeH₂',  kind:'center', center:'Be', terminal:'H',  count:2, geometry:'linear', note:'교육용 단순화 예시'},
+    'Be-F':  {formula:'BeF₂',  kind:'center', center:'Be', terminal:'F',  count:2, geometry:'linear', note:'교육용 단순화 예시'},
+    'Be-Cl': {formula:'BeCl₂', kind:'center', center:'Be', terminal:'Cl', count:2, geometry:'linear', note:'교육용 단순화 예시'},
+    'Al-H':  {formula:'AlH₃',  kind:'center', center:'Al', terminal:'H',  count:3, geometry:'trigonalPlanar', note:'교육용 단순화 예시'},
+    'Al-Cl': {formula:'AlCl₃', kind:'center', center:'Al', terminal:'Cl', count:3, geometry:'trigonalPlanar', note:'교육용 단순화 예시'},
+    'F-O':   {formula:'OF₂',  kind:'center', center:'O',  terminal:'F',  count:2, geometry:'bent'},
+    'Cl-O':  {formula:'Cl₂O', kind:'center', center:'O',  terminal:'Cl', count:2, geometry:'bent'},
+    'F-N':   {formula:'NF₃',  kind:'center', center:'N',  terminal:'F',  count:3, geometry:'trigonal'},
+    'Cl-N':  {formula:'NCl₃', kind:'center', center:'N',  terminal:'Cl', count:3, geometry:'trigonal'},
+    'F-P':   {formula:'PF₃',  kind:'center', center:'P',  terminal:'F',  count:3, geometry:'trigonal'},
+    'Cl-P':  {formula:'PCl₃', kind:'center', center:'P',  terminal:'Cl', count:3, geometry:'trigonal'},
+    'C-F':   {formula:'CF₄',  kind:'center', center:'C',  terminal:'F',  count:4, geometry:'tetra'},
+    'C-Cl':  {formula:'CCl₄', kind:'center', center:'C',  terminal:'Cl', count:4, geometry:'tetra'},
+    'F-Si':  {formula:'SiF₄', kind:'center', center:'Si', terminal:'F',  count:4, geometry:'tetra'},
+    'Cl-Si': {formula:'SiCl₄',kind:'center', center:'Si', terminal:'Cl', count:4, geometry:'tetra'},
+    'Cl-S':  {formula:'SCl₂', kind:'center', center:'S',  terminal:'Cl', count:2, geometry:'bent'},
+
+    'B-H':   {formula:'BH₃',  kind:'center', center:'B',  terminal:'H',  count:3, geometry:'trigonalPlanar', note:'교육용 단순화 예시'},
+    'B-F':   {formula:'BF₃',  kind:'center', center:'B',  terminal:'F',  count:3, geometry:'trigonalPlanar', note:'교육용 단순화 예시'},
+    'B-Cl':  {formula:'BCl₃', kind:'center', center:'B',  terminal:'Cl', count:3, geometry:'trigonalPlanar', note:'교육용 단순화 예시'},
+  };
+
+  const state = {
+    width: 0,
+    height: 0,
+    atomSlots: [null, null],
+    activeSlot: 0,
+    mode: 'free',
+    transition: null,
+    compound: null,
+    dragging: null,
+    lastNoRulePair: '',
+    nextId: 1,
+    layoutMode: 'desktop',
+  };
+
+  function pairKey(a, b) {
+    return [a, b].sort().join('-');
+  }
+
+  function toSubscript(num) {
+    return String(num).split('').map(ch => SUB[ch] || ch).join('');
+  }
+
+  function formulaFromParts(parts) {
+    return parts.map(p => p.symbol + (p.count > 1 ? toSubscript(p.count) : '')).join('');
+  }
+
+  function gcd(a, b) {
+    let x = Math.abs(a), y = Math.abs(b);
+    while (y) [x, y] = [y, x % y];
+    return x || 1;
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function deg(n) {
+    return n * Math.PI / 180;
+  }
+
+  function dist(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function midpoint(a, b) {
+    return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+  }
+
+  function unitVector(from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    return {x: dx / len, y: dy / len};
+  }
+
+  function perp(v) {
+    return {x: -v.y, y: v.x};
+  }
+
+  function bohrShellDistribution(electrons) {
+    const caps = [2, 8, 8, 2];
+    const out = [];
+    let left = electrons;
+    for (const cap of caps) {
+      if (left <= 0) break;
+      const put = Math.min(cap, left);
+      out.push(put);
+      left -= put;
+    }
+    return out;
+  }
+
+  function chargeText(charge) {
+    if (!charge) return '';
+    const abs = Math.abs(charge);
+    return `${abs === 1 ? '' : abs}${charge > 0 ? '+' : '-'}`;
+  }
+
+  function isMobileLayout() {
+    return window.matchMedia('(max-width: 900px) and (orientation: portrait)').matches;
+  }
+
+  function getFreeAtomScale() {
+    return state.layoutMode === 'mobile' ? 0.78 : 1;
+  }
+
+  function applyResponsiveHUD() {
+    const nextMode = isMobileLayout() ? 'mobile' : 'desktop';
+    const changed = nextMode !== state.layoutMode;
+    state.layoutMode = nextMode;
+
+    const titleEl = document.getElementById('title');
+    const statusEl = document.getElementById('status');
+
+    if (state.layoutMode === 'mobile') {
+      titleEl.style.top = 'calc(env(safe-area-inset-top) + 8px)';
+      titleEl.style.bottom = 'auto';
+
+      const titleRect = titleEl.getBoundingClientRect();
+      statusEl.style.top = `${titleRect.bottom + 8}px`;
+      statusEl.style.bottom = 'auto';
+    } else {
+      titleEl.style.top = '16px';
+      titleEl.style.bottom = 'auto';
+      statusEl.style.top = 'auto';
+      statusEl.style.bottom = '16px';
+    }
+
+    if (changed && state.mode === 'free') {
+      state.atomSlots.forEach((atom, slotIndex) => {
+        if (!atom) return;
+        const pos = defaultSlotPosition(slotIndex);
+        atom.x = pos.x;
+        atom.y = pos.y;
+      });
+    }
+  }
+
+  function getWorkspaceBounds() {
+    if (state.layoutMode !== 'mobile') {
+      return {
+        left: 12,
+        right: state.width - 12,
+        top: 90,
+        bottom: state.height - 20,
+      };
+    }
+
+    const titleRect = document.getElementById('title').getBoundingClientRect();
+    const statusRect = document.getElementById('status').getBoundingClientRect();
+    const periodicRect = document.getElementById('periodic').getBoundingClientRect();
+
+    const top = Math.max(titleRect.bottom || 0, statusRect.bottom || 0) + 12;
+    const bottom = Math.max(top + 140, Math.min(periodicRect.top - 12, state.height - 12));
+
+    return {
+      left: 10,
+      right: state.width - 10,
+      top,
+      bottom,
+    };
+  }
+
+  function getCompoundBounds() {
+    const bounds = getWorkspaceBounds();
+    if (state.layoutMode !== 'mobile') return bounds;
+
+    const maxTop = Math.max(bounds.top, bounds.bottom - 130);
+    return {
+      ...bounds,
+      top: Math.min(bounds.top + 60, maxTop),
+    };
+  }
+
+  function defaultSlotPosition(slotIndex) {
+    if (state.layoutMode === 'mobile') {
+      const bounds = getWorkspaceBounds();
+      const w = bounds.right - bounds.left;
+      const h = bounds.bottom - bounds.top;
+
+      return {
+        x: slotIndex === 0 ? bounds.left + w * 0.30 : bounds.left + w * 0.70,
+        y: bounds.top + h * 0.32,
+      };
+    }
+
+    return {
+      x: slotIndex === 0 ? state.width * 0.28 : state.width * 0.72,
+      y: state.height * 0.58,
+    };
+  }
+
+  function getAtomMetrics(shellCount, scale = 1) {
+    const nucleusRadius = 28 * scale;
+    const electronRadius = 7 * scale;
+    const firstShellRadius = 58 * scale;
+    const shellSpacing = 28 * scale;
+    const shellRadii = Array.from({length: shellCount}, (_, i) => firstShellRadius + i * shellSpacing);
+    const outerRadius = (shellRadii[shellRadii.length - 1] || nucleusRadius) + electronRadius + 12 * scale;
+    return {nucleusRadius, electronRadius, shellRadii, outerRadius};
+  }
+
+  function createAtom(symbol, x, y) {
+    return {
+      id: state.nextId++,
+      symbol,
+      x,
+      y,
+      shells: [...E[symbol].shells],
+    };
+  }
+
+  function setMessage(text) {
+    ui.message.textContent = text;
+    if (state.mode === 'free') clampFreeAtomsToStage();
+  }
+
+  function updateUI() {
+    const a = state.atomSlots[0]?.symbol || '-';
+    const b = state.atomSlots[1]?.symbol || '-';
+    ui.slotA.textContent = `A 슬롯: ${a}`;
+    ui.slotB.textContent = `B 슬롯: ${b}`;
+    ui.slotA.classList.toggle('active', state.activeSlot === 0);
+    ui.slotB.classList.toggle('active', state.activeSlot === 1);
+
+    const selected = state.atomSlots.filter(Boolean).map(atom => atom.symbol);
+    ui.selectedInfo.textContent = selected.length
+      ? `선택된 원소: ${selected.join(' + ')}`
+      : '선택된 원소: 없음';
+
+    if (state.mode === 'free') clampFreeAtomsToStage();
+  }
+
+  function exitCompoundView() {
+    state.mode = 'free';
+    state.transition = null;
+    state.compound = null;
+  }
+
+  function resetAll() {
+    state.atomSlots = [null, null];
+    state.activeSlot = 0;
+    state.mode = 'free';
+    state.transition = null;
+    state.compound = null;
+    state.dragging = null;
+    state.lastNoRulePair = '';
+    updateUI();
+    setMessage('A 슬롯과 B 슬롯을 고른 뒤 원소 기호를 눌러 원자를 꺼내세요.');
+  }
+
+  function assignToSlot(symbol, slotIndex = state.activeSlot) {
+    exitCompoundView();
+
+    const oldAtom = state.atomSlots[slotIndex];
+    const pos = oldAtom ? {x: oldAtom.x, y: oldAtom.y} : defaultSlotPosition(slotIndex);
+    state.atomSlots[slotIndex] = createAtom(symbol, pos.x, pos.y);
+
+    if (slotIndex === 0 && !state.atomSlots[1]) state.activeSlot = 1;
+    updateUI();
+    state.lastNoRulePair = '';
+
+    const other = state.atomSlots[1 - slotIndex];
+    if (!other) {
+      setMessage(`${symbol} 원자를 꺼냈습니다. 이제 다른 슬롯에 원소 하나를 더 선택하세요.`);
+      return;
+    }
+
+    const compound = getCompoundForPair(state.atomSlots[0].symbol, state.atomSlots[1].symbol);
+    if (compound) {
+      const kindText = compound.type === 'ionic' ? '이온결합' : '공유결합';
+      setMessage(`${state.atomSlots[0].symbol}와 ${state.atomSlots[1].symbol} 조합은 ${kindText}으로 ${compound.formula}을(를) 만들 수 있습니다. 두 원자를 가까이 가져가 보세요.`);
+    } else {
+      setMessage(`${state.atomSlots[0].symbol}와 ${state.atomSlots[1].symbol} 조합은 현재 1차 버전 규칙에 등록되어 있지 않습니다.`);
+    }
+  }
+
+  function swapAtoms() {
+    exitCompoundView();
+    if (!state.atomSlots[0] || !state.atomSlots[1]) return;
+
+    const a = state.atomSlots[0];
+    const b = state.atomSlots[1];
+    [a.x, b.x] = [b.x, a.x];
+    [a.y, b.y] = [b.y, a.y];
+    [state.atomSlots[0], state.atomSlots[1]] = [b, a];
+
+    updateUI();
+    setMessage('원자 위치를 서로 바꾸었습니다.');
+  }
+
+  function buildPeriodicTable() {
+    ELEMENTS.forEach(el => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'el';
+      btn.dataset.kind = el.kind;
+      btn.style.gridColumn = el.col;
+      btn.style.gridRow = el.row;
+      btn.title = `${el.name} (${el.symbol})`;
+      btn.innerHTML = `<span class="z">${el.z}</span><strong>${el.symbol}</strong>`;
+      btn.addEventListener('click', () => assignToSlot(el.symbol));
+      ui.grid.appendChild(btn);
+    });
+  }
+
+  function makeIonicCompound(a, b) {
+    if (IONIC_EXCLUSIONS.has(pairKey(a, b))) return null;
+
+    let cation = null;
+    let anion = null;
+
+    if (IONIC_CATIONS[a] && IONIC_ANIONS[b]) {
+      cation = a;
+      anion = b;
+    } else if (IONIC_CATIONS[b] && IONIC_ANIONS[a]) {
+      cation = b;
+      anion = a;
+    } else {
+      return null;
+    }
+
+    const cCharge = IONIC_CATIONS[cation];
+    const aCharge = IONIC_ANIONS[anion];
+    const g = gcd(cCharge, aCharge);
+    const cCount = aCharge / g;
+    const aCount = cCharge / g;
+
+    return {
+      type: 'ionic',
+      formula: formulaFromParts([{symbol:cation, count:cCount}, {symbol:anion, count:aCount}]),
+      cation,
+      anion,
+      cCharge,
+      aCharge,
+      cCount,
+      aCount,
+      note: '대표 전하 규칙으로 생성한 교육용 이온결합 예시',
+    };
+  }
+
+  function makeCovalentCompound(a, b) {
+    const rule = COVALENT_RULES[pairKey(a, b)];
+    if (!rule) return null;
+
+    let atoms = [];
+    let bonds = [];
+
+    if (rule.kind === 'diatomic') {
+      rule.atoms.forEach(group => {
+        for (let i = 0; i < group.count; i++) atoms.push({symbol: group.symbol});
+      });
+      bonds.push({from: 0, to: 1});
+    } else {
+      atoms = [{symbol: rule.center}];
+      for (let i = 0; i < rule.count; i++) atoms.push({symbol: rule.terminal});
+      for (let i = 1; i < atoms.length; i++) bonds.push({from: 0, to: i});
+    }
+
+    return {
+      type: 'covalent',
+      formula: rule.formula,
+      atoms,
+      bonds,
+      geometry: rule.geometry || 'diatomic',
+      note: rule.note || '단일 결합만 포함한 대표 공유결합 예시',
+    };
+  }
+
+  function getCompoundForPair(a, b) {
+    return makeIonicCompound(a, b) || makeCovalentCompound(a, b);
+  }
+
+  function scaleForCompound(total, kind) {
+    let scale;
+
+    if (kind === 'ionic') {
+      scale = total === 2 ? 0.78 : total === 3 ? 0.66 : total === 4 ? 0.58 : 0.52;
+    } else {
+      scale = total === 2 ? 0.82 : total === 3 ? 0.72 : total === 4 ? 0.64 : 0.58;
+    }
+
+    if (state.layoutMode === 'mobile') {
+      if (kind === 'covalent') {
+        if (total === 2) scale *= 0.64;
+        else if (total === 3) scale *= 0.72;
+        else if (total === 4) scale *= 0.64;
+        else scale *= 0.60;
+      } else {
+        if (total === 2) scale *= 0.76;
+        else if (total === 3) scale *= 0.72;
+        else if (total === 4) scale *= 0.66;
+        else scale *= 0.62;
+      }
+    }
+
+    return scale;
+  }
+
+  function allocateStartPositions(symbolList) {
+    const available = new Map();
+    const bounds = getWorkspaceBounds();
+    const minX = bounds.left + 40;
+    const maxX = Math.max(minX, bounds.right - 40);
+    const minY = bounds.top + 40;
+    const maxY = Math.max(minY, bounds.bottom - 40);
+
+    state.atomSlots.forEach((atom, slotIndex) => {
+      if (!atom) return;
+      if (!available.has(atom.symbol)) available.set(atom.symbol, []);
+      available.get(atom.symbol).push({x: atom.x, y: atom.y, slotIndex});
+    });
+
+    const cloneCounts = {};
+
+    return symbolList.map(symbol => {
+      const bag = available.get(symbol);
+      if (bag && bag.length) {
+        const picked = bag.shift();
+        return {x: picked.x, y: picked.y};
+      }
+
+      cloneCounts[symbol] = (cloneCounts[symbol] || 0) + 1;
+      const refSlot = state.atomSlots.findIndex(atom => atom && atom.symbol === symbol);
+      const ref = refSlot >= 0
+        ? state.atomSlots[refSlot]
+        : state.atomSlots[0] || state.atomSlots[1] || {x: state.width / 2, y: state.height / 2};
+
+      const side = refSlot === 1 ? 1 : -1;
+      const n = cloneCounts[symbol];
+
+      return {
+        x: clamp(ref.x + side * (44 + n * 20), minX, maxX),
+        y: clamp(ref.y + (n % 2 === 0 ? -1 : 1) * (16 + n * 10), minY, maxY),
+      };
+    });
+  }
+
+  function getCovalentLayout(compound) {
+    const total = compound.atoms.length;
+    const bounds = getCompoundBounds();
+    const width = bounds.right - bounds.left;
+    const height = bounds.bottom - bounds.top;
+    const centerX = (bounds.left + bounds.right) / 2;
+    const centerY = bounds.top + height * (state.layoutMode === 'mobile' ? 0.58 : 0.54);
+    const overallScale = scaleForCompound(total, 'covalent');
+
+    if (total === 2) {
+      const s1 = compound.atoms[0].symbol;
+      const s2 = compound.atoms[1].symbol;
+      const r1 = getAtomMetrics(E[s1].shells.length, overallScale).outerRadius;
+      const r2 = getAtomMetrics(E[s2].shells.length, overallScale).outerRadius;
+      const desired = state.layoutMode === 'mobile' ? 112 : 96;
+      const minSpread = (r1 + r2 + 18) / 2;
+      const maxSpread = Math.min(width / 2 - r1 - 6, width / 2 - r2 - 6);
+
+      let spread;
+      if (maxSpread <= 0) {
+        spread = 0;
+      } else if (maxSpread < minSpread) {
+        spread = maxSpread;
+      } else {
+        spread = Math.min(maxSpread, Math.max(desired, minSpread));
+      }
+
+      return [
+        {x: centerX - spread, y: centerY, scale: overallScale},
+        {x: centerX + spread, y: centerY, scale: overallScale},
+      ];
+    }
+
+    const all = [];
+    all.push({x: centerX, y: centerY - (state.layoutMode === 'mobile' ? 6 : 10), scale: overallScale});
+
+    let angles = [];
+    const radiusBase = total === 5 ? 205 : total === 4 ? 185 : 170;
+    const radius = Math.min(
+      radiusBase,
+      width * (state.layoutMode === 'mobile' ? 0.36 : 0.30),
+      height * (state.layoutMode === 'mobile' ? 0.36 : 0.31)
+    );
+
+    if (compound.geometry === 'bent') {
+      angles = [deg(145), deg(35)];
+    } else if (compound.geometry === 'trigonal' || compound.geometry === 'trigonalPlanar') {
+      angles = [deg(-90), deg(30), deg(150)];
+    } else if (compound.geometry === 'tetra') {
+      angles = [deg(-135), deg(-45), deg(45), deg(135)];
+    } else {
+      angles = [deg(180), deg(0)];
+    }
+
+    angles.forEach(angle => {
+      all.push({
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+        scale: overallScale * (state.layoutMode === 'mobile' ? 0.90 : 0.94),
+      });
+    });
+
+    return all;
+  }
+
+  function buildRoleSequence(cCount, aCount) {
+    const roles = [];
+    let c = cCount;
+    let a = aCount;
+    let next = a >= c ? 'anion' : 'cation';
+
+    while (c > 0 || a > 0) {
+      if (next === 'cation' && c > 0) {
+        roles.push('cation');
+        c--;
+        next = 'anion';
+      } else if (next === 'anion' && a > 0) {
+        roles.push('anion');
+        a--;
+        next = 'cation';
+      } else if (c > 0) {
+        roles.push('cation');
+        c--;
+      } else if (a > 0) {
+        roles.push('anion');
+        a--;
+      }
+    }
+
+    return roles;
+  }
+
+  function getIonicLayout(compound) {
+    const total = compound.cCount + compound.aCount;
+    const bounds = getCompoundBounds();
+    const width = bounds.right - bounds.left;
+    const height = bounds.bottom - bounds.top;
+    const centerX = (bounds.left + bounds.right) / 2;
+    const centerY = bounds.top + height * (state.layoutMode === 'mobile' ? 0.56 : 0.54);
+    const scale = scaleForCompound(total, 'ionic');
+
+    if (total === 2) {
+      const r1 = getAtomMetrics(E[compound.cation].shells.length, scale).outerRadius;
+      const r2 = getAtomMetrics(E[compound.anion].shells.length, scale).outerRadius;
+      const desired = 116;
+      const minSpread = (r1 + r2 + 16) / 2;
+      const maxSpread = Math.min(width / 2 - r1 - 6, width / 2 - r2 - 6);
+
+      let spread;
+      if (maxSpread <= 0) {
+        spread = 0;
+      } else if (maxSpread < minSpread) {
+        spread = maxSpread;
+      } else {
+        spread = Math.min(maxSpread, Math.max(desired, minSpread));
+      }
+
+      return [
+        {x: centerX - spread, y: centerY, scale},
+        {x: centerX + spread, y: centerY, scale},
+      ];
+    }
+
+    if (total === 3 && (compound.cCount === 1 || compound.aCount === 1)) {
+      const centerSymbol = compound.cCount === 1 ? compound.cation : compound.anion;
+      const sideSymbol = compound.cCount === 1 ? compound.anion : compound.cation;
+      const centerR = getAtomMetrics(E[centerSymbol].shells.length, scale).outerRadius;
+      const sideR = getAtomMetrics(E[sideSymbol].shells.length, scale).outerRadius;
+      const desired = 146;
+      const minSpan = centerR + sideR + 16;
+      const maxSpan = width / 2 - sideR - 6;
+
+      let span;
+      if (maxSpan <= 0) {
+        span = 0;
+      } else if (maxSpan < minSpan) {
+        span = maxSpan;
+      } else {
+        span = Math.min(maxSpan, Math.max(desired, minSpan));
+      }
+
+      return [
+        {x: centerX - span, y: centerY, scale},
+        {x: centerX,        y: centerY, scale},
+        {x: centerX + span, y: centerY, scale},
+      ];
+    }
+
+    const radiusBase = total === 4 ? 160 : 178;
+    const radius = Math.min(
+      radiusBase,
+      Math.min(width, height) * (state.layoutMode === 'mobile' ? 0.38 : 0.34)
+    );
+
+    const positions = [];
+    for (let i = 0; i < total; i++) {
+      const angle = deg(-90 + i * (360 / total));
+      positions.push({
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+        scale,
+      });
+    }
+
+    return positions;
+  }
+
+  function expandIndicesRoundRobin(indices, countGetter) {
+    const remaining = indices.map(index => countGetter(index));
+    const out = [];
+    let any = true;
+
+    while (any) {
+      any = false;
+      for (let i = 0; i < indices.length; i++) {
+        if (remaining[i] > 0) {
+          out.push(indices[i]);
+          remaining[i] -= 1;
+          any = true;
+        }
+      }
+    }
+
+    return out;
+  }
+
+  function createCovalentTransition(compound) {
+    const starts = allocateStartPositions(compound.atoms.map(a => a.symbol));
+    const targets = getCovalentLayout(compound);
+
+    const atoms = compound.atoms.map((spec, index) => {
+      const valence = E[spec.symbol].shells[E[spec.symbol].shells.length - 1];
+      const bondCount = compound.bonds.filter(b => b.from === index || b.to === index).length;
+      return {
+        symbol: spec.symbol,
+        startX: starts[index].x,
+        startY: starts[index].y,
+        targetX: targets[index].x,
+        targetY: targets[index].y,
+        scale: targets[index].scale,
+        shells: [...E[spec.symbol].shells],
+        outerShellElectrons: Math.max(0, valence - bondCount),
+      };
+    });
+
+    const finalScene = {
+      type: 'covalent',
+      formula: compound.formula,
+      atoms: atoms.map(a => ({
+        symbol: a.symbol,
+        x: a.targetX,
+        y: a.targetY,
+        scale: a.scale,
+        shells: [...a.shells],
+        outerShellElectrons: a.outerShellElectrons,
+      })),
+      bonds: compound.bonds,
+      note: compound.note,
+    };
+
+    return {
+      kind: 'covalent',
+      formula: compound.formula,
+      note: compound.note,
+      atoms,
+      bonds: compound.bonds,
+      startTime: performance.now(),
+      moveDuration: 900,
+      electronDuration: 850,
+      totalDuration: 1750,
+      finalScene,
+    };
+  }
+
+  function createIonicTransition(compound) {
+    const total = compound.cCount + compound.aCount;
+    const roles = total === 2
+      ? ['cation', 'anion']
+      : buildRoleSequence(compound.cCount, compound.aCount);
+
+    const positions = getIonicLayout(compound);
+    const orderedSymbols = [];
+    let cLeft = compound.cCount;
+    let aLeft = compound.aCount;
+
+    roles.forEach(role => {
+      if (role === 'cation' && cLeft > 0) {
+        orderedSymbols.push({symbol: compound.cation, role: 'cation', charge: +compound.cCharge});
+        cLeft--;
+      } else if (role === 'anion' && aLeft > 0) {
+        orderedSymbols.push({symbol: compound.anion, role: 'anion', charge: -compound.aCharge});
+        aLeft--;
+      }
+    });
+
+    const starts = allocateStartPositions(orderedSymbols.map(item => item.symbol));
+
+    const atoms = orderedSymbols.map((item, index) => ({
+      symbol: item.symbol,
+      role: item.role,
+      charge: item.charge,
+      startX: starts[index].x,
+      startY: starts[index].y,
+      targetX: positions[index].x,
+      targetY: positions[index].y,
+      scale: positions[index].scale,
+      neutralShells: [...E[item.symbol].shells],
+      ionShells: bohrShellDistribution(E[item.symbol].z - item.charge),
+    }));
+
+    const cationIndices = atoms.map((a, i) => a.role === 'cation' ? i : -1).filter(i => i >= 0);
+    const anionIndices  = atoms.map((a, i) => a.role === 'anion'  ? i : -1).filter(i => i >= 0);
+
+    const donorRefs = expandIndicesRoundRobin(cationIndices, index => Math.abs(atoms[index].charge));
+    const acceptRefs = expandIndicesRoundRobin(anionIndices, index => Math.abs(atoms[index].charge));
+
+    const transfers = donorRefs.map((from, i) => ({from, to: acceptRefs[i]}));
+
+    const finalScene = {
+      type: 'ionic',
+      formula: compound.formula,
+      atoms: atoms.map(a => ({
+        symbol: a.symbol,
+        x: a.targetX,
+        y: a.targetY,
+        scale: a.scale,
+        shells: [...a.ionShells],
+        charge: a.charge,
+      })),
+      note: compound.note,
+    };
+
+    return {
+      kind: 'ionic',
+      formula: compound.formula,
+      note: compound.note,
+      atoms,
+      transfers,
+      startTime: performance.now(),
+      moveDuration: 900,
+      electronDuration: 1300,
+      totalDuration: 2200,
+      finalScene,
+    };
+  }
+
+  function startBonding(compound) {
+    state.dragging = null;
+    state.lastNoRulePair = '';
+
+    if (compound.type === 'ionic') {
+      state.transition = createIonicTransition(compound);
+      state.mode = 'transition';
+      setMessage(`${compound.formula} 형성 중입니다. 금속 원자의 전자가 비금속 원자로 이동합니다.`);
+    } else {
+      state.transition = createCovalentTransition(compound);
+      state.mode = 'transition';
+      setMessage(`${compound.formula} 형성 중입니다. 원자들이 전자쌍을 공유합니다.`);
+    }
+  }
+
+  function bondThreshold(atomA, atomB) {
+    const scale = getFreeAtomScale();
+    const r1 = getAtomMetrics(atomA.shells.length, scale).outerRadius;
+    const r2 = getAtomMetrics(atomB.shells.length, scale).outerRadius;
+
+    return clamp(
+      r1 + r2 - 12,
+      state.layoutMode === 'mobile' ? 120 : 150,
+      state.layoutMode === 'mobile' ? 210 : 250
+    );
+  }
+
+  function checkForBondStart() {
+    if (state.mode !== 'free') return;
+
+    const a = state.atomSlots[0];
+    const b = state.atomSlots[1];
+    if (!a || !b) return;
+
+    const pairDistance = dist(a, b);
+    const compound = getCompoundForPair(a.symbol, b.symbol);
+
+    if (compound && pairDistance <= bondThreshold(a, b)) {
+      startBonding(compound);
+      return;
+    }
+
+    if (!compound && pairDistance <= bondThreshold(a, b)) {
+      const key = pairKey(a.symbol, b.symbol);
+      if (state.lastNoRulePair !== key) {
+        setMessage(`${a.symbol}와 ${b.symbol} 조합은 현재 1차 버전의 화합물 목록에 없습니다.`);
+        state.lastNoRulePair = key;
+      }
+    }
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(rect.width * dpr);
+    const h = Math.round(rect.height * dpr);
+
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      state.width = rect.width;
+      state.height = rect.height;
+
+      applyResponsiveHUD();
+      clampFreeAtomsToStage();
+    } else {
+      state.width = rect.width;
+      state.height = rect.height;
+    }
+  }
+
+  function clampFreeAtomsToStage() {
+    if (!state.width || !state.height) return;
+
+    const bounds = getWorkspaceBounds();
+    const scale = getFreeAtomScale();
+
+    state.atomSlots.forEach(atom => {
+      if (!atom) return;
+
+      const r = getAtomMetrics(atom.shells.length, scale).outerRadius;
+      const minX = bounds.left + r;
+      const maxX = Math.max(minX, bounds.right - r);
+      const minY = bounds.top + r;
+      const maxY = Math.max(minY, bounds.bottom - r);
+
+      atom.x = clamp(atom.x, minX, maxX);
+      atom.y = clamp(atom.y, minY, maxY);
+    });
+  }
+
+  function pointerPos(evt) {
+    const rect = canvas.getBoundingClientRect();
+    return {x: evt.clientX - rect.left, y: evt.clientY - rect.top};
+  }
+
+  function hitTestFreeAtom(x, y) {
+    const scale = getFreeAtomScale();
+
+    for (let slot = state.atomSlots.length - 1; slot >= 0; slot--) {
+      const atom = state.atomSlots[slot];
+      if (!atom) continue;
+
+      const r = getAtomMetrics(atom.shells.length, scale).outerRadius;
+      if (Math.hypot(x - atom.x, y - atom.y) <= r) return slot;
+    }
+    return -1;
+  }
+
+  function electronAngles(count, shellIndex) {
+    if (count <= 0) return [];
+    const base = -Math.PI / 2 + shellIndex * 0.16;
+    return Array.from({length: count}, (_, i) => base + (TAU / count) * i);
+  }
+
+  function drawSphere(x, y, r, palette) {
+    const g = ctx.createRadialGradient(x - r * 0.42, y - r * 0.42, r * 0.12, x, y, r);
+    g.addColorStop(0, palette.highlight);
+    g.addColorStop(0.38, palette.mid);
+    g.addColorStop(1, palette.edge);
+
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = palette.stroke || 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function roundedRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawChargeBadge(x, y, charge, scale = 1, alpha = 1) {
+    const text = chargeText(charge);
+    if (!text) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `${Math.max(11, 12 * scale)}px Pretendard, sans-serif`;
+
+    const w = Math.max(26, 12 + ctx.measureText(text).width + 10);
+    const h = 22 * scale;
+
+    roundedRect(x - w / 2, y - h / 2, w, h, 10 * scale);
+    ctx.fillStyle = charge > 0 ? 'rgba(255,122,160,0.95)' : 'rgba(96,225,255,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#041221';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+
+    ctx.restore();
+  }
+
+  function drawPill(x, y, text, options = {}) {
+    ctx.save();
+
+    const fontSize = options.fontSize || 14;
+    ctx.font = `${fontSize}px Pretendard, sans-serif`;
+
+    const paddingX = options.paddingX || 12;
+    const paddingY = options.paddingY || 8;
+    const w = ctx.measureText(text).width + paddingX * 2;
+    const h = fontSize + paddingY * 2 - 2;
+
+    roundedRect(x - w / 2, y - h / 2, w, h, options.radius || 12);
+    ctx.fillStyle = options.bg || 'rgba(8,16,30,0.78)';
+    ctx.fill();
+    ctx.strokeStyle = options.stroke || 'rgba(143,209,255,0.22)';
+    ctx.stroke();
+
+    ctx.fillStyle = options.color || '#eef7ff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+
+    ctx.restore();
+  }
+
+  function drawAtom(atomLike, options = {}) {
+    const shells = [...(options.shells || atomLike.shells)];
+    if (typeof options.outerShellElectrons === 'number' && shells.length) {
+      shells[shells.length - 1] = Math.max(0, options.outerShellElectrons);
+    }
+
+    const scale = options.scale || 1;
+    const metrics = getAtomMetrics(shells.length, scale);
+
+    ctx.save();
+    ctx.translate(atomLike.x, atomLike.y);
+
+    metrics.shellRadii.forEach(r => {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.strokeStyle = 'rgba(175, 222, 255, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    shells.forEach((count, shellIndex) => {
+      electronAngles(count, shellIndex).forEach(angle => {
+        const r = metrics.shellRadii[shellIndex];
+        const ex = Math.cos(angle) * r;
+        const ey = Math.sin(angle) * r;
+        const valence = shellIndex === shells.length - 1;
+
+        drawSphere(
+          ex,
+          ey,
+          metrics.electronRadius,
+          valence
+            ? {highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00', stroke:'rgba(255,255,255,0.18)'}
+            : {highlight:'#ffffff', mid:'#8fd3ff', edge:'#1f6a9b', stroke:'rgba(255,255,255,0.18)'}
+        );
+      });
+    });
+
+    drawSphere(0, 0, metrics.nucleusRadius, {
+      highlight:'#ffe0ef',
+      mid:'#ff86bc',
+      edge:'#9d245a',
+      stroke:'rgba(255,255,255,0.24)'
+    });
+
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.max(10, 14 * scale)}px Pretendard, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`+${E[atomLike.symbol].z}`, 0, 1);
+
+    ctx.fillStyle = 'rgba(238,247,255,0.95)';
+    ctx.font = `${Math.max(11, 15 * scale)}px Pretendard, sans-serif`;
+    ctx.fillText(atomLike.symbol, 0, metrics.outerRadius + 16 * scale);
+
+    if (options.charge) {
+      drawChargeBadge(metrics.nucleusRadius * 0.95, -metrics.nucleusRadius * 0.95, options.charge, scale, options.badgeAlpha ?? 1);
+    }
+
+    ctx.restore();
+    return metrics;
+  }
+
+  function pointFromAtomToward(atom, target, shells, scale) {
+    const metrics = getAtomMetrics(shells.length, scale);
+    const v = unitVector(atom, target);
+    const radius = metrics.outerRadius - 12 * scale;
+    return {
+      x: atom.x + v.x * radius,
+      y: atom.y + v.y * radius
+    };
+  }
+
+  function drawBackdrop() {
+    ctx.save();
+
+    const g = ctx.createLinearGradient(0, 0, 0, state.height);
+    g.addColorStop(0, 'rgba(255,255,255,0.015)');
+    g.addColorStop(1, 'rgba(0,0,0,0.06)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, state.width, state.height);
+
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 149.7) % state.width;
+      const y = (i * 91.3) % state.height;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.2, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawFormulaTitle(formula, kind, note) {
+    let formulaY = 40;
+    let kindY = 76;
+    let noteY = 108;
+    let formulaFont = 22;
+    let kindFont = 13;
+    let noteFont = 12;
+
+    if (state.layoutMode === 'mobile') {
+      const bounds = getWorkspaceBounds();
+      formulaY = bounds.top + 16;
+      kindY = formulaY + 30;
+      noteY = kindY + 28;
+      formulaFont = 18;
+      kindFont = 12;
+      noteFont = 11;
+    }
+
+    drawPill(state.width / 2, formulaY, formula, {
+      fontSize: formulaFont,
+      paddingX: 18,
+      paddingY: 10,
+      bg:'rgba(10,20,38,0.82)',
+      stroke:'rgba(143,209,255,0.28)'
+    });
+
+    drawPill(state.width / 2, kindY, kind === 'ionic' ? '이온결합 화합물' : '공유결합 화합물', {
+      fontSize: kindFont,
+      paddingX: 14,
+      paddingY: 8
+    });
+
+    if (note && state.layoutMode !== 'mobile') {
+      drawPill(state.width / 2, noteY, note, {
+        fontSize: noteFont,
+        paddingX: 12,
+        paddingY: 7,
+        bg:'rgba(8,16,30,0.64)'
+      });
+    }
+  }
+
+  function drawPairPreview(a, b) {
+    const compound = getCompoundForPair(a.symbol, b.symbol);
+
+    ctx.save();
+    ctx.strokeStyle = compound ? 'rgba(125,226,255,0.28)' : 'rgba(255,150,150,0.20)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    const bounds = getWorkspaceBounds();
+    const mid = midpoint(a, b);
+    const labelY = clamp(mid.y - 26, bounds.top + 18, bounds.bottom - 18);
+
+    if (compound) {
+      drawPill(mid.x, labelY, `${compound.formula} ${compound.type === 'ionic' ? '이온결합 가능' : '공유결합 가능'}`, {
+        fontSize: state.layoutMode === 'mobile' ? 12 : 14,
+        paddingX: state.layoutMode === 'mobile' ? 10 : 12,
+        paddingY: state.layoutMode === 'mobile' ? 7 : 8,
+      });
+    } else {
+      drawPill(mid.x, labelY, '현재 규칙상 생성 화합물 없음', {
+        fontSize: state.layoutMode === 'mobile' ? 12 : 14,
+        paddingX: state.layoutMode === 'mobile' ? 10 : 12,
+        paddingY: state.layoutMode === 'mobile' ? 7 : 8,
+        bg:'rgba(62,15,27,0.75)',
+        stroke:'rgba(255,145,145,0.28)'
+      });
+    }
+  }
+
+  function drawCovalentBonds(atoms, bonds, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = 'rgba(239,246,255,0.7)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+
+    bonds.forEach(b => {
+      ctx.beginPath();
+      ctx.moveTo(atoms[b.from].x, atoms[b.from].y);
+      ctx.lineTo(atoms[b.to].x, atoms[b.to].y);
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  }
+
+  function drawSharedPairStatic(a, b, scaleFactor = 1) {
+    const v = unitVector(a, b);
+    const p = perp(v);
+    const mid = midpoint(a, b);
+    const offset = 7 * scaleFactor;
+    const r = Math.max(3.4, 5 * scaleFactor);
+
+    drawSphere(mid.x + p.x * offset, mid.y + p.y * offset, r, {
+      highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00'
+    });
+    drawSphere(mid.x - p.x * offset, mid.y - p.y * offset, r, {
+      highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00'
+    });
+  }
+
+  function drawAnimatedSharedPairs(atoms, bonds, progress) {
+    bonds.forEach((bond, index) => {
+      const start = index * 0.08;
+      const local = clamp((progress - start) / 0.52, 0, 1);
+      if (local <= 0) return;
+
+      const a = atoms[bond.from];
+      const b = atoms[bond.to];
+      const p = perp(unitVector(a, b));
+
+      const s1 = pointFromAtomToward(a, b, a.shells, a.scale);
+      const s2 = pointFromAtomToward(b, a, b.shells, b.scale);
+
+      const mid = midpoint(a, b);
+      const offset = 7 * Math.min(a.scale, b.scale);
+      const t1 = {x: mid.x + p.x * offset, y: mid.y + p.y * offset};
+      const t2 = {x: mid.x - p.x * offset, y: mid.y - p.y * offset};
+
+      const k = easeInOutCubic(local);
+      const e1 = {x: lerp(s1.x, t1.x, k), y: lerp(s1.y, t1.y, k)};
+      const e2 = {x: lerp(s2.x, t2.x, k), y: lerp(s2.y, t2.y, k)};
+
+      const r = Math.max(3.4, 5 * Math.min(a.scale, b.scale));
+      drawSphere(e1.x, e1.y, r, {highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00'});
+      drawSphere(e2.x, e2.y, r, {highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00'});
+    });
+  }
+
+  function drawAnimatedIonicTransfers(atoms, transfers, progress) {
+    transfers.forEach((transfer, index) => {
+      const start = index * 0.08;
+      const local = clamp((progress - start) / 0.38, 0, 1);
+      if (local <= 0 || local >= 1) return;
+
+      const from = atoms[transfer.from];
+      const to = atoms[transfer.to];
+      const s = pointFromAtomToward(from, to, from.neutralShells, from.scale);
+      const e = pointFromAtomToward(to, from, to.neutralShells, to.scale);
+
+      const k = easeInOutCubic(local);
+      const pos = {x: lerp(s.x, e.x, k), y: lerp(s.y, e.y, k)};
+      const r = Math.max(3.4, 5 * Math.min(from.scale, to.scale));
+
+      drawSphere(pos.x, pos.y, r, {
+        highlight:'#fff9d9', mid:'#ffd970', edge:'#b97f00'
+      });
+    });
+  }
+
+  function renderFreeMode() {
+    const atoms = state.atomSlots.filter(Boolean);
+    const freeScale = getFreeAtomScale();
+    const bounds = getWorkspaceBounds();
+
+    const hintOptions = state.layoutMode === 'mobile'
+      ? {fontSize: 12, paddingX: 10, paddingY: 7}
+      : {};
+
+    if (atoms.length === 0) {
+      drawPill(
+        state.width / 2,
+        bounds.top + (bounds.bottom - bounds.top) * 0.35,
+        '화면 하단 주기율표에서 두 원소를 선택하세요.',
+        hintOptions
+      );
+    } else if (atoms.length === 1) {
+      drawPill(
+        state.width / 2,
+        bounds.top + 24,
+        '원소 하나를 더 선택하면 결합을 시연할 수 있습니다.',
+        hintOptions
+      );
+    }
+
+    atoms.forEach(atom => drawAtom(atom, {scale: freeScale}));
+
+    if (atoms.length === 2) {
+      drawPairPreview(atoms[0], atoms[1]);
+      checkForBondStart();
+    }
+  }
+
+  function renderTransition(now) {
+    const tr = state.transition;
+    if (!tr) return;
+
+    const elapsed = now - tr.startTime;
+
+    if (elapsed >= tr.totalDuration) {
+      state.compound = tr.finalScene;
+      state.transition = null;
+      state.mode = 'compound';
+
+      if (tr.kind === 'ionic') {
+        setMessage(`${tr.formula}이(가) 형성되었습니다. 전자 이동 뒤 양이온과 음이온이 정전기적 인력으로 결합했습니다.`);
+      } else {
+        setMessage(`${tr.formula}이(가) 형성되었습니다. 전자쌍을 공유하는 공유결합이 완성되었습니다.`);
+      }
+      return;
+    }
+
+    if (tr.kind === 'covalent') {
+      const moveP = clamp(elapsed / tr.moveDuration, 0, 1);
+      const electronP = clamp((elapsed - tr.moveDuration * 0.58) / tr.electronDuration, 0, 1);
+
+      const atoms = tr.atoms.map(a => ({
+        ...a,
+        x: lerp(a.startX, a.targetX, easeOutCubic(moveP)),
+        y: lerp(a.startY, a.targetY, easeOutCubic(moveP)),
+      }));
+
+      drawFormulaTitle(tr.formula, 'covalent', tr.note);
+      drawCovalentBonds(atoms, tr.bonds, clamp((moveP - 0.18) / 0.82, 0, 1));
+      atoms.forEach(atom => drawAtom(atom, {scale: atom.scale, shells: atom.shells}));
+      drawAnimatedSharedPairs(atoms, tr.bonds, electronP);
+
+    } else {
+      const moveP = clamp(elapsed / tr.moveDuration, 0, 1);
+      const electronP = clamp((elapsed - tr.moveDuration) / tr.electronDuration, 0, 1);
+
+      const atoms = tr.atoms.map(a => ({
+        ...a,
+        x: lerp(a.startX, a.targetX, easeOutCubic(moveP)),
+        y: lerp(a.startY, a.targetY, easeOutCubic(moveP)),
+      }));
+
+      drawFormulaTitle(tr.formula, 'ionic', tr.note);
+
+      atoms.forEach(atom => {
+        const badgeAlpha = clamp((electronP - 0.55) / 0.35, 0, 1);
+        drawAtom(
+          {symbol: atom.symbol, x: atom.x, y: atom.y, shells: atom.neutralShells},
+          {
+            scale: atom.scale,
+            shells: atom.neutralShells,
+            charge: badgeAlpha > 0 ? atom.charge : 0,
+            badgeAlpha
+          }
+        );
+      });
+
+      drawAnimatedIonicTransfers(atoms, tr.transfers, electronP);
+    }
+  }
+
+  function renderCompound() {
+    const scene = state.compound;
+    if (!scene) return;
+
+    drawFormulaTitle(scene.formula, scene.type, scene.note);
+
+    if (scene.type === 'covalent') {
+      drawCovalentBonds(scene.atoms, scene.bonds, 1);
+      scene.atoms.forEach(atom => drawAtom(atom, {
+        scale: atom.scale,
+        shells: atom.shells,
+        outerShellElectrons: atom.outerShellElectrons,
+      }));
+      scene.bonds.forEach(b => {
+        const a = scene.atoms[b.from];
+        const c = scene.atoms[b.to];
+        drawSharedPairStatic(a, c, Math.min(a.scale, c.scale));
+      });
+    } else {
+      scene.atoms.forEach(atom => drawAtom(atom, {
+        scale: atom.scale,
+        shells: atom.shells,
+        charge: atom.charge,
+      }));
+    }
+  }
+
+  function render(now) {
+    resizeCanvas();
+    ctx.clearRect(0, 0, state.width, state.height);
+    drawBackdrop();
+
+    if (state.mode === 'free') {
+      renderFreeMode();
+    } else if (state.mode === 'transition') {
+      renderTransition(now);
+    } else {
+      renderCompound();
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  canvas.addEventListener('pointerdown', evt => {
+    if (state.mode !== 'free') return;
+
+    const p = pointerPos(evt);
+    const slot = hitTestFreeAtom(p.x, p.y);
+    if (slot < 0) return;
+
+    const atom = state.atomSlots[slot];
+    state.dragging = {
+      slot,
+      dx: p.x - atom.x,
+      dy: p.y - atom.y,
+    };
+
+    if (canvas.setPointerCapture) canvas.setPointerCapture(evt.pointerId);
+  });
+
+  window.addEventListener('pointermove', evt => {
+    if (!state.dragging || state.mode !== 'free') return;
+
+    const p = pointerPos(evt);
+    const atom = state.atomSlots[state.dragging.slot];
+    if (!atom) return;
+
+    const scale = getFreeAtomScale();
+    const bounds = getWorkspaceBounds();
+    const r = getAtomMetrics(atom.shells.length, scale).outerRadius;
+
+    const minX = bounds.left + r;
+    const maxX = Math.max(minX, bounds.right - r);
+    const minY = bounds.top + r;
+    const maxY = Math.max(minY, bounds.bottom - r);
+
+    atom.x = clamp(p.x - state.dragging.dx, minX, maxX);
+    atom.y = clamp(p.y - state.dragging.dy, minY, maxY);
+  });
+
+  window.addEventListener('pointerup', () => {
+    state.dragging = null;
+  });
+
+  window.addEventListener('pointercancel', () => {
+    state.dragging = null;
+  });
+
+  ui.slotA.addEventListener('click', () => {
+    state.activeSlot = 0;
+    updateUI();
+  });
+
+  ui.slotB.addEventListener('click', () => {
+    state.activeSlot = 1;
+    updateUI();
+  });
+
+  ui.resetBtn.addEventListener('click', resetAll);
+  ui.swapBtn.addEventListener('click', swapAtoms);
+
+  buildPeriodicTable();
+  resizeCanvas();
+  updateUI();
+
+  const handleViewportChange = () => {
+    resizeCanvas();
+    applyResponsiveHUD();
+    clampFreeAtomsToStage();
+  };
+
+  window.addEventListener('resize', handleViewportChange);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', handleViewportChange);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
